@@ -4,11 +4,14 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\SoftDeletes;
 
 class Booking extends Model
 {
     /** @use HasFactory<\Database\Factories\BookingFactory> */
-    use HasFactory;
+    use HasFactory, SoftDeletes;
+
+    const VALID_STATUSES = ['Confirmed', 'Cancelled', 'Completed', 'Pending', 'checked_in', 'checked_out'];
 
     protected $fillable = [
         'guest_id',

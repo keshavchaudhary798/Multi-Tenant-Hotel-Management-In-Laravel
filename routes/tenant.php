@@ -44,8 +44,10 @@ Route::middleware([
              ->middleware('role:Admin,Receptionist,Housekeeping,Staff')
              ->name('dashboard');
 
-        // AI Chat
-        Route::post('/ai-chat', [\App\Http\Controllers\AiChatController::class, 'chat'])->name('ai.chat');
+        // AI Chat with rate limiting (10 requests per minute per user)
+        Route::post('/ai-chat', [\App\Http\Controllers\AiChatController::class, 'chat'])
+             ->middleware('throttle:10,1')
+             ->name('ai.chat');
 
 
         // Resources with automatic tenant. prefix

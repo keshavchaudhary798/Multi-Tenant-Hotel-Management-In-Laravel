@@ -3,7 +3,8 @@
 namespace App\Http\Controllers\Tenant;
 
 use App\Http\Controllers\Controller;
-use Illuminate\Http\Request;
+use App\Http\Requests\StoreRoomTypeRequest;
+use App\Http\Requests\UpdateRoomTypeRequest;
 
 use App\Models\RoomType;
 
@@ -11,54 +12,58 @@ class RoomTypeController extends Controller
 {
     public function index()
     {
-        $roomTypes = RoomType::all();
+        $this->authorize('viewAny', RoomType::class);
+
+        $roomTypes = RoomType::latest()
+            ->paginate(15);
         return view('tenant.room-types.index', compact('roomTypes'));
     }
 
     public function create()
     {
+        $this->authorize('create', RoomType::class);
+
         return view('tenant.room-types.create');
     }
 
-    public function store(Request $request)
+    public function store(StoreRoomTypeRequest $request)
     {
-        $request->validate([
-            'name' => 'required|string',
-            'base_price' => 'required|numeric',
-            'capacity' => 'required|integer',
-        ]);
+        $this->authorize('create', RoomType::class);
 
-        RoomType::create($request->all());
+        RoomType::create($request->validated());
 
-        return redirect()->route('tenant.room-types.index')->with('success', 'Room Type created successfully.');
+        return redirect()->route('tenant.room-types.index')
+            ->with('success', 'Room Type created successfully.');
     }
 
     public function edit(RoomType $roomType)
     {
+        $this->authorize('update', $roomType);
+
         return view('tenant.room-types.edit', compact('roomType'));
     }
 
-    public function update(Request $request, RoomType $roomType)
+    public function update(UpdateRoomTypeRequest $request, RoomType $roomType)
     {
-        $request->validate([
-            'name' => 'required|string',
-            'base_price' => 'required|numeric',
-            'capacity' => 'required|integer',
-        ]);
+        $this->authorize('update', $roomType);
 
-        $roomType->update($request->all());
+        $roomType->update($request->validated());
 
-        return redirect()->route('tenant.room-types.index')->with('success', 'Room Type updated successfully.');
+        return redirect()->route('tenant.room-types.index')
+            ->with('success', 'Room Type updated successfully.');
     }
 
     public function destroy(RoomType $roomType)
     {
-        // Check if there are rooms with this type before deleting (optional but good practice)
+        $this->authorize('delete', $roomType);
+
         if ($roomType->rooms()->count() > 0) {
-            return redirect()->route('tenant.room-types.index')->with('error', 'Cannot delete a room category that has rooms assigned to it.');
+            return redirect()->back()
+                ->with('error', 'Cannot delete a room category that has rooms assigned to it.');
         }
-        
+
         $roomType->delete();
-        return redirect()->route('tenant.room-types.index')->with('success', 'Room Type deleted successfully.');
+        return redirect()->route('tenant.room-types.index')
+            ->with('success', 'Room Type deleted successfully.');
     }
 }

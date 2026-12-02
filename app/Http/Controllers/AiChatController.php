@@ -84,45 +84,43 @@ PROMPT;
         ]);
 
         try {
-            $ch = curl_init($url);
-            curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-            curl_setopt($ch, CURLOPT_POST, true);
-            curl_setopt($ch, CURLOPT_POSTFIELDS, $payload);
-            curl_setopt($ch, CURLOPT_HTTPHEADER, ['Content-Type: application/json']);
-            curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);
-            curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, false);
-            curl_setopt($ch, CURLOPT_IPRESOLVE, CURL_IPRESOLVE_V4);
-            curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 20);
-            curl_setopt($ch, CURLOPT_TIMEOUT, 30);
+            $httpClient = \Illuminate\Support\Facades\Http::timeout(30)
+                ->retry(2, 100);
 
-            $responseBody = curl_exec($ch);
-            $curlErrno    = curl_errno($ch);
-            $curlError    = curl_error($ch);
-            $httpCode     = curl_getinfo($ch, CURLINFO_HTTP_CODE);
-            curl_close($ch);
-
-            if ($curlErrno) {
-                Log::error("AI Chat cURL Error ({$curlErrno}): {$curlError}");
-                return response()->json(['reply' => 'Connection error — please try again shortly.'], 500);
+            // Disable SSL verification for local development/testing
+            if (env('APP_ENV') === 'local' || env('DISABLE_SSL_VERIFICATION', false)) {
+                $httpClient = $httpClient->withoutVerifying();
             }
 
-            $data = json_decode($responseBody, true);
+            $response = $httpClient->post('https://generativelanguage.googleapis.com/v1beta/models/' . $model . ':generateContent?key=' . $apiKey, [
+                'contents'          => $contents,
+                'systemInstruction' => [
+                    'parts' => [['text' => $systemPrompt]]
+                ],
+                'generationConfig' => [
+                    'temperature'     => 0.4,
+                    'maxOutputTokens' => 800,
+                ]
+            ]);
 
-            if ($httpCode === 200) {
+            if ($response->successful()) {
+                $data = $response->json();
                 $reply = $data['candidates'][0]['content']['parts'][0]['text'] ?? 'No response generated.';
                 return response()->json(['reply' => $reply]);
             }
 
+            $data = $response->json();
             $apiMessage = $data['error']['message'] ?? 'Unknown API error';
-            $apiStatus  = $data['error']['status']  ?? '';
+            $apiStatus = $data['error']['status'] ?? '';
+            $httpCode = $response->status();
 
             Log::error("AI Chat API Error (HTTP {$httpCode}, {$apiStatus}): {$apiMessage}");
 
             if ($httpCode === 400 && str_contains($apiMessage, 'API key not valid')) {
-                return response()->json(['reply' => 'The Gemini API key is invalid. Please update GEMINI_API_KEY in your .env file with a valid key from Google AI Studio (aistudio.google.com).'], 500);
+                return response()->json(['reply' => 'The Gemini API key is invalid. Please contact support.'], 500);
             }
             if ($httpCode === 404) {
-                return response()->json(['reply' => "Model '{$model}' not found. Please check the model name."], 500);
+                return response()->json(['reply' => "Model '{$model}' not found. Please contact support."], 500);
             }
             if ($httpCode === 429) {
                 return response()->json(['reply' => 'Rate limit reached. Please wait a moment and try again.'], 429);
@@ -131,7 +129,7 @@ PROMPT;
                 return response()->json(['reply' => 'The AI service is temporarily unavailable. Please try again in a few seconds.'], 503);
             }
 
-            return response()->json(['reply' => "API error ({$httpCode}): {$apiMessage}"], 500);
+            return response()->json(['reply' => 'An error occurred while processing your request.'], 500);
 
         } catch (\Exception $e) {
             Log::error('AI Chat Exception: ' . $e->getMessage());
